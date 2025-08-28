@@ -1,24 +1,10 @@
+use rgb::RGB8;
+
 const TILE_DIM: usize = 8;
 const TILE_BUF_SIZE: usize = TILE_DIM * TILE_DIM;
 
 fn main() {
-
-    let frame = AnimationFrame {
-        delay: 100,
-        tiles: {
-            let mut tiles = [[0; TILE_BUF_SIZE]; 10];
-            for (i, tile) in tiles.iter_mut().enumerate() {
-            for pixel in tile.iter_mut() {
-                *pixel = i as Pixel;
-            }
-            }
-            tiles
-        },
-    };
-
-    let mut buffer = [0; TILE_BUF_SIZE * 10];
-
-    apply_animation_frame(&frame, &mut buffer);
+    
 
 }
 
@@ -26,7 +12,7 @@ type Pixel = u8;
 
 struct AnimationFrame<const TILES: usize> {
     delay: usize,
-    tiles: [[Pixel; TILE_BUF_SIZE]; TILES],
+    tiles: [[RGB8; TILE_BUF_SIZE]; TILES],
 }
 
 enum Rotation {
@@ -58,10 +44,10 @@ fn convert_tile<T: Copy>(src: &[T], dst: &mut [T], rotation: Rotation) -> () {
     }
 }
 
-fn apply_animation_frame(frame: &AnimationFrame<10>, dst: &mut [Pixel; TILE_BUF_SIZE * 10]) -> () {
+fn apply_animation_frame(frame: &AnimationFrame<8>, dst: &mut [RGB8; TILE_BUF_SIZE * 10]) -> () {
     for (i, tile) in frame.tiles.iter().enumerate() {
         let rotation = match i {
-            0 | 9 => Rotation::R90,
+            0 | 7 => Rotation::R90,
             _ => Rotation::R0,
         };
         convert_tile(tile, &mut dst[i * TILE_BUF_SIZE..(i+1) * TILE_BUF_SIZE], rotation);
