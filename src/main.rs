@@ -3,24 +3,22 @@ const TILE_BUF_SIZE: usize = TILE_DIM * TILE_DIM;
 
 fn main() {
 
-    let mut src = [0usize; TILE_BUF_SIZE];
-    let mut dst = [0usize; TILE_BUF_SIZE];
+    let frame = AnimationFrame {
+        delay: 100,
+        tiles: {
+            let mut tiles = [[0; TILE_BUF_SIZE]; 10];
+            for (i, tile) in tiles.iter_mut().enumerate() {
+            for pixel in tile.iter_mut() {
+                *pixel = i as Pixel;
+            }
+            }
+            tiles
+        },
+    };
 
-    for (idx, val) in src.iter_mut().enumerate() {
-        *val = idx;
-    }
+    let mut buffer = [0; TILE_BUF_SIZE * 10];
 
-    convert_tile(&src, &mut dst, Rotation::R270);
-
-    println!("src:");
-    for row in src.chunks(TILE_DIM) {
-        println!("{:2?}", row);
-    }
-
-    println!("dst:");
-    for row in dst.chunks(TILE_DIM) {
-        println!("{:2?}", row);
-    }
+    apply_animation_frame(&frame, &mut buffer);
 
 }
 
@@ -28,11 +26,7 @@ type Pixel = u8;
 
 struct AnimationFrame<const TILES: usize> {
     delay: usize,
-    tiles: [[Pixel; TILE_DIM]; TILES],
-}
-
-struct Animation<const TILES: usize> {
-    
+    tiles: [[Pixel; TILE_BUF_SIZE]; TILES],
 }
 
 enum Rotation {
@@ -42,7 +36,7 @@ enum Rotation {
     R270
 }
 
-fn convert_tile<T: Copy>(src: &[T; TILE_BUF_SIZE], dst: &mut [T; TILE_BUF_SIZE], rotation: Rotation) -> () {
+fn convert_tile<T: Copy>(src: &[T], dst: &mut [T], rotation: Rotation) -> () {
     for y in 0..TILE_DIM {
         for x in 0..TILE_DIM {
             
@@ -61,5 +55,15 @@ fn convert_tile<T: Copy>(src: &[T; TILE_BUF_SIZE], dst: &mut [T; TILE_BUF_SIZE],
 
             dst[idx] = src[TILE_DIM * src_y + src_x];
         }
+    }
+}
+
+fn apply_animation_frame(frame: &AnimationFrame<10>, dst: &mut [Pixel; TILE_BUF_SIZE * 10]) -> () {
+    for (i, tile) in frame.tiles.iter().enumerate() {
+        let rotation = match i {
+            0 | 9 => Rotation::R90,
+            _ => Rotation::R0,
+        };
+        convert_tile(tile, &mut dst[i * TILE_BUF_SIZE..(i+1) * TILE_BUF_SIZE], rotation);
     }
 }
