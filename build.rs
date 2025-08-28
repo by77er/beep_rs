@@ -3,6 +3,7 @@ use std::fs;
 use std::path::Path;
 use asefile::{AsepriteFile};
 use image::Rgb;
+use std::io::Write;
 
 const TILE_DIM: usize = 8;
 const TILE_BUF_SIZE: usize = TILE_DIM * TILE_DIM;
@@ -27,14 +28,11 @@ fn main() {
 }
 
 fn process_file(file_path: &Path, out_dir: &str) {
-    // Example function: Copy the file to the OUT_DIR
+    
     let file_name = file_path.file_name().unwrap();
-    // let dest_path = Path::new(out_dir).join(file_name);
-
     let file = AsepriteFile::read_file(file_path).expect("Failed to read aseprite file");
 
-    let mut tilesets = Vec::new();
-    let mut durations = Vec::new();
+    let mut frames_data = Vec::new();
 
     for i in 0..file.num_frames() {
         let frame = file.frame(i);
@@ -44,30 +42,67 @@ fn process_file(file_path: &Path, out_dir: &str) {
             .map(|p| Rgb([p[0], p[1], p[2]]))
             .collect();
 
-        tilesets.push(divide_into_tiles(rgb_buffer.as_slice()));
-        durations.push(frame.duration());
+        let tiles = divide_into_tiles(rgb_buffer.as_slice())
+            .into_iter()
+            .enumerate()
+            .filter(|(i, _)| !matches!(i, 1 | 2 | 3 | 4))
+            .map(|(_, tile)| tile)
+            .collect::<Vec<_>>();
+        
+        frames_data.push((frame.duration(), tiles));
     }
 
-    let subdir_name = file_name.to_str().unwrap().trim_end_matches(".aseprite");
-    let subdir_path = Path::new(out_dir).join(subdir_name);
-    fs::create_dir_all(&subdir_path).expect("Failed to create subdirectory");
-
-    for (tileset_index, tileset) in tilesets.iter().enumerate() {
-        let tileset_dir = subdir_path.join(format!("tileset{}", tileset_index));
-        fs::create_dir_all(&tileset_dir).expect("Failed to create tileset directory");
-
-        for (tile_index, tile) in tileset.iter().enumerate() {
-            let mut img = image::ImageBuffer::new(TILE_DIM as u32, TILE_DIM as u32);
+    let animation_name = file_name.to_str().unwrap().trim_end_matches(".aseprite");
+    let num_tiles = if !frames_data.is_empty() { frames_data[0].1.len() } else { 0 };
+    
+    // Generate Rust code for the animation
+    let mut rust_code = String::new();
+    rust_code.push_str("use rgb::RGB8;\n\n");
+    rust_code.push_str(&format!("const TILE_DIM: usize = {};\n", TILE_DIM));
+    rust_code.push_str(&format!("const TILE_BUF_SIZE: usize = {};\n\n", TILE_BUF_SIZE));
+    
+    rust_code.push_str("#[derive(Clone, Copy)]\n");
+    rust_code.push_str(&format!("pub struct AnimationFrame<const TILES: usize> {{\n"));
+    rust_code.push_str("    pub delay: usize,\n");
+    rust_code.push_str("    pub tiles: [[RGB8; TILE_BUF_SIZE]; TILES],\n");
+    rust_code.push_str("}\n\n");
+    
+    rust_code.push_str("#[derive(Clone, Copy)]\n");
+    rust_code.push_str(&format!("pub struct Animation<const FRAMES: usize, const TILES: usize> {{\n"));
+    rust_code.push_str("    pub frames: [AnimationFrame<TILES>; FRAMES],\n");
+    rust_code.push_str("}\n\n");
+    
+    rust_code.push_str(&format!("pub const {}: Animation<{}, {}> = Animation {{\n", 
+        animation_name.to_uppercase(), frames_data.len(), num_tiles));
+    rust_code.push_str("    frames: [\n");
+    
+    for (delay, tiles) in frames_data {
+        rust_code.push_str(&format!("        AnimationFrame {{\n"));
+        rust_code.push_str(&format!("            delay: {},\n", delay));
+        rust_code.push_str("            tiles: [\n");
+        
+        for tile in tiles {
+            rust_code.push_str("                [");
             for (i, pixel) in tile.iter().enumerate() {
-                let x = (i % TILE_DIM) as u32;
-                let y = (i / TILE_DIM) as u32;
-                img.put_pixel(x, y, *pixel);
+                rust_code.push_str(&format!("RGB8::new({}, {}, {})", pixel.0[0], pixel.0[1], pixel.0[2]));
+                if i < tile.len() - 1 {
+                    rust_code.push_str(", ");
+                }
             }
-
-            let tile_path = tileset_dir.join(format!("tile{}.png", tile_index));
-            img.save(tile_path).expect("Failed to save tile image");
+            rust_code.push_str("],\n");
         }
+        
+        rust_code.push_str("            ],\n");
+        rust_code.push_str("        },\n");
     }
+    
+    rust_code.push_str("    ],\n");
+    rust_code.push_str("};\n");
+    
+    // Write the generated Rust code to a file
+    let output_file = Path::new(out_dir).join(format!("{}.rs", animation_name));
+    let mut file = fs::File::create(output_file).expect("Failed to create output file");
+    file.write_all(rust_code.as_bytes()).expect("Failed to write Rust code");
 }
 
 fn divide_into_tiles(buffer: &[Rgb<u8>]) -> Vec<[Rgb<u8>; TILE_BUF_SIZE]> {

@@ -1,18 +1,29 @@
-use rgb::RGB8;
+include!(concat!(env!("OUT_DIR"), "/beep_anim.rs"));
 
-const TILE_DIM: usize = 8;
-const TILE_BUF_SIZE: usize = TILE_DIM * TILE_DIM;
+const BRIGHTNESS: f32 = 0.3;
 
 fn main() {
+
+    let mut buffer: [RGB8; 640] = [RGB8::new(0, 0, 0); 640];
+
+    for frame in BEEP_ANIM.frames {
+
+        apply_animation_frame(&frame, &mut buffer);
+        
+        for pixel in buffer.iter_mut() {
+            pixel.r = (pixel.r as f32 * BRIGHTNESS) as u8;
+            pixel.g = (pixel.g as f32 * BRIGHTNESS) as u8;
+            pixel.b = (pixel.b as f32 * BRIGHTNESS) as u8;
+        }
+
+        println!("{:?}", buffer);
+
+        std::thread::sleep(std::time::Duration::from_millis(frame.delay as u64));
+        
+    }
+
     
 
-}
-
-type Pixel = u8;
-
-struct AnimationFrame<const TILES: usize> {
-    delay: usize,
-    tiles: [[RGB8; TILE_BUF_SIZE]; TILES],
 }
 
 enum Rotation {
@@ -46,10 +57,11 @@ fn convert_tile<T: Copy>(src: &[T], dst: &mut [T], rotation: Rotation) -> () {
 
 fn apply_animation_frame(frame: &AnimationFrame<8>, dst: &mut [RGB8; TILE_BUF_SIZE * 10]) -> () {
     for (i, tile) in frame.tiles.iter().enumerate() {
-        let rotation = match i {
-            0 | 7 => Rotation::R90,
-            _ => Rotation::R0,
+        let (rotation, offset) = match i {
+            0 => (Rotation::R90, 0),
+            7 => (Rotation::R270, 8),
+            t => (Rotation::R0, t + 2),
         };
-        convert_tile(tile, &mut dst[i * TILE_BUF_SIZE..(i+1) * TILE_BUF_SIZE], rotation);
+        convert_tile(tile, &mut dst[TILE_BUF_SIZE * offset..TILE_BUF_SIZE * offset + TILE_BUF_SIZE], rotation);
     }
 }
